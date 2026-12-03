@@ -89,6 +89,32 @@ Se qualquer passo falhar, nada fica gravado, e o e-mail é lido de novo na próx
   `{"from": ..., "to": ...}`. Os dois com `staff_id` nulo (foi o sistema). Ticket novo
   nasce `open` sem evento.
 
+### Ler a caixa (`mailer`)
+
+Um **ciclo** de leitura busca os e-mails novos da caixa de entrada e passa cada um ao
+recebimento acima. Não guarda estado: a idempotência do passo 1 já impede gravar duas vezes.
+Código em `apps/mailer/src/mailer/fetch.py` (`fetch_new`); cada regra tem teste em
+`apps/mailer/test/test_fetch.py`.
+
+1. abre a `INBOX` **só para leitura** (`select('INBOX', readonly=True)`);
+2. `UID SEARCH SINCE <data>`, com a data = hoje − **7 dias** (`WINDOW_DAYS`). A data vai no
+   formato do IMAP, `26-Nov-2026`, com o mês **em inglês** seja qual for o idioma do sistema;
+3. baixa só o cabeçalho de cada uid: `UID FETCH <uids> (BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])`;
+4. **baixa inteiro** (`UID FETCH <uid> (BODY.PEEK[])`) só o que não tem `Message-ID` ou cujo id
+   ainda não está em `message.message_id_header`. O id é lido como o recebimento lê: o primeiro
+   `<...>` do cabeçalho, que pode vir dobrado ou com o nome em minúsculas;
+5. passa cada e-mail baixado ao `ingest` (de `mailer.ingest`), **em ordem crescente de uid**
+   (a ordem de chegada): uma resposta que chega no mesmo ciclo do original precisa achar o ticket dele.
+
+Devolve quantos e-mails baixou inteiros, mesmo os que falharam.
+
+- **Sempre `PEEK`:** baixar sem ele marca o e-mail como lido no Gmail de quem também usa a caixa.
+- **Sem `Message-ID`:** baixa inteiro todo ciclo enquanto estiver na janela; o `ingest` reconhece pelo hash.
+- **Erro num e-mail:** registra no log (`logging`, nível `ERROR`, com o uid e o erro) e segue
+  para o próximo. O e-mail é tentado de novo no próximo ciclo, até sair da janela.
+- **Resposta diferente de `OK`** do servidor (no `SEARCH` ou no `FETCH`): levanta `imaplib.IMAP4.error`.
+- Login, conexão e a repetição dos ciclos ficam fora do `fetch_new`: ele recebe a conexão IMAP pronta.
+
 ### IA processa (`worker`, job `process_inbound`)
 
 1. **Classificar** urgência e categoria → `ai_run`; aplica no ticket, a não ser que um
