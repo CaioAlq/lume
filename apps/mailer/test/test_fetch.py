@@ -200,3 +200,17 @@ def test_error_in_one_email_does_not_stop_the_others(fetch, conn, imap, monkeypa
     monkeypatch.setattr(fetch, 'ingest', real_ingest)
     assert fetch.fetch_new(imap, conn, OWN, TODAY) == 1
     assert message_ids(conn) == ['<b1@cliente.test>', '<q1@cliente.test>']
+
+
+def test_download_error_in_one_email_does_not_stop_the_others(fetch, conn, imap, caplog):
+    imap.add(11, make_email(message_id='<q1@cliente.test>'), TODAY)
+    imap.add(12, make_email(message_id='<b1@cliente.test>'), TODAY)
+    imap.broken.add(11)
+
+    with caplog.at_level(logging.ERROR):
+        downloaded = fetch.fetch_new(imap, conn, OWN, TODAY)
+
+    assert downloaded == 2
+    assert message_ids(conn) == ['<b1@cliente.test>']
+    [record] = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert '11' in record.getMessage()
