@@ -161,8 +161,9 @@ O projeto está em construção, em fatias.
 
 - **Pronto:** modelagem completa da v1 (11 tabelas, com `pgvector` e a fila de jobs) com migrações
   e **143 testes** das regras do banco; o **recebimento de e-mail** no mailer (threading,
-  participantes, status, idempotência) com **27 testes**.
-- **Próximo:** o mailer lendo a caixa do Gmail por IMAP, depois o worker de IA e as telas do atendente.
+  participantes, status, idempotência) com **27 testes**; a **leitura da caixa por IMAP** (só os
+  e-mails novos, sem marcar como lido) com **16 testes**.
+- **Próximo:** o envio das respostas por SMTP, depois o worker de IA e as telas do atendente.
 - **Meta da v1:** a fatia ponta a ponta. Um e-mail chega, vira ticket, a IA sugere uma resposta, o
   atendente aprova e o e-mail é enviado.
 

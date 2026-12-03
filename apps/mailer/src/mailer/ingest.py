@@ -58,7 +58,7 @@ class _HtmlText(HTMLParser):
             self.parts.append(data)
 
 
-def _ids(header_value) -> list[str]:
+def extract_ids(header_value) -> list[str]:
     """Os ids `<...>` de um cabeçalho (Message-ID, In-Reply-To, References), na ordem em que aparecem."""
     return re.findall(r'<[^<>\s]+>', str(header_value or ''))
 
@@ -101,15 +101,15 @@ def parse(raw: bytes) -> ParsedEmail:
             addresses.append(spec)
 
     # Sem Message-ID, o id é o hash dos bytes: ler o mesmo e-mail de novo dá o mesmo id.
-    ids = _ids(msg['Message-ID'])
+    ids = extract_ids(msg['Message-ID'])
     message_id = ids[0] if ids else f'<{hashlib.sha256(raw).hexdigest()}@missing.lume>'
 
-    in_reply_to_ids = _ids(msg['In-Reply-To'])
+    in_reply_to_ids = extract_ids(msg['In-Reply-To'])
 
     return ParsedEmail(
         message_id=message_id,
         in_reply_to=in_reply_to_ids[0] if in_reply_to_ids else None,
-        references=_ids(msg['References']),
+        references=extract_ids(msg['References']),
         from_email=sender.addr_spec.strip().lower(),
         from_name=(sender.display_name or '').strip() or None,
         addresses=addresses,

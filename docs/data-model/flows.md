@@ -101,18 +101,19 @@ Código em `apps/mailer/src/mailer/fetch.py` (`fetch_new`); cada regra tem teste
    formato do IMAP, `26-Nov-2026`, com o mês **em inglês** seja qual for o idioma do sistema;
 3. baixa só o cabeçalho de cada uid: `UID FETCH <uids> (BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])`;
 4. **baixa inteiro** (`UID FETCH <uid> (BODY.PEEK[])`) só o que não tem `Message-ID` ou cujo id
-   ainda não está em `message.message_id_header`. O id é lido como o recebimento lê: o primeiro
-   `<...>` do cabeçalho, que pode vir dobrado ou com o nome em minúsculas;
+   ainda não está em `message.message_id_header`. O id é lido como o recebimento lê (`extract_ids`,
+   de `mailer.ingest`): o primeiro `<...>` do cabeçalho, que pode vir dobrado ou com o nome em minúsculas;
 5. passa cada e-mail baixado ao `ingest` (de `mailer.ingest`), **em ordem crescente de uid**
    (a ordem de chegada): uma resposta que chega no mesmo ciclo do original precisa achar o ticket dele.
 
-Devolve quantos e-mails baixou inteiros, mesmo os que falharam.
+Devolve quantos e-mails tentou baixar inteiros, mesmo os que falharam.
 
 - **Sempre `PEEK`:** baixar sem ele marca o e-mail como lido no Gmail de quem também usa a caixa.
 - **Sem `Message-ID`:** baixa inteiro todo ciclo enquanto estiver na janela; o `ingest` reconhece pelo hash.
-- **Erro num e-mail:** registra no log (`logging`, nível `ERROR`, com o uid e o erro) e segue
-  para o próximo. O e-mail é tentado de novo no próximo ciclo, até sair da janela.
-- **Resposta diferente de `OK`** do servidor (no `SEARCH` ou no `FETCH`): levanta `imaplib.IMAP4.error`.
+- **Erro num e-mail** (ao baixar inteiro ou ao gravar): registra no log (`logging`, nível `ERROR`,
+  com o uid e o erro) e segue para o próximo. O e-mail é tentado de novo no próximo ciclo, até sair da janela.
+- **Resposta diferente de `OK`** do servidor no `SEARCH` ou no `FETCH` dos cabeçalhos: levanta
+  `imaplib.IMAP4.error`. No `FETCH` de um e-mail inteiro, é erro naquele e-mail (item acima).
 - Login, conexão e a repetição dos ciclos ficam fora do `fetch_new`: ele recebe a conexão IMAP pronta.
 
 ### IA processa (`worker`, job `process_inbound`)

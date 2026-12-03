@@ -18,6 +18,7 @@ class FakeImap:
         self.commands: list[tuple] = []                    # tudo o que foi pedido, na ordem
         self.search_status = 'OK'
         self.fetch_status = 'OK'
+        self.broken: set[int] = set()                      # uids cujo download inteiro responde NO
 
     # --- preparo dos testes ---
 
@@ -86,6 +87,8 @@ class FakeImap:
         self.commands.append(('FETCH', uids, kind))
         if self.fetch_status != 'OK':
             return self.fetch_status, [b'[UNAVAILABLE] caixa fora do ar']
+        if kind == 'full' and self.broken & set(uids):
+            return 'NO', [b'[UNAVAILABLE] falha ao ler a mensagem']
 
         data: list = []
         for seq, uid in enumerate(sorted(self.messages), start=1):
