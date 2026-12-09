@@ -8,6 +8,7 @@
   "scripts": {
     "db:up": "bash scripts/db-up.sh",
     "typecheck": "bun run --filter '*' typecheck",
-    "test": "bun run --filter '*' test"
+    "test": "bun run --filter '*' test",
+    "test:index": "python3 scripts/test-index.py"
   }
 }

@@ -34,10 +34,12 @@ def message_ids(conn):
 
 
 def test_window_is_seven_days(fetch):
+    """A janela de leitura é de 7 dias."""
     assert fetch.WINDOW_DAYS == 7
 
 
 def test_new_emails_are_recorded(fetch, conn, imap):
+    """Os e-mails novos da caixa viram mensagens no banco."""
     imap.add(11, make_email(message_id='<a1@cliente.test>'), TODAY)
     imap.add(12, make_email(from_='bia@cliente.test', message_id='<b1@cliente.test>'), TODAY)
 
@@ -49,12 +51,14 @@ def test_new_emails_are_recorded(fetch, conn, imap):
 
 
 def test_opens_inbox_read_only(fetch, conn, imap):
+    """A INBOX é aberta só para leitura."""
     fetch.fetch_new(imap, conn, OWN, TODAY)
 
     assert imap.commands[0] == ('SELECT', 'INBOX', True)
 
 
 def test_searches_since_today_minus_window(fetch, conn, imap):
+    """Busca desde hoje menos 7 dias; o mais antigo que isso fica de fora."""
     imap.add(10, make_email(message_id='<velho@cliente.test>'), date(2026, 11, 25))
     imap.add(11, make_email(message_id='<limite@cliente.test>'), date(2026, 11, 26))
 
@@ -65,6 +69,7 @@ def test_searches_since_today_minus_window(fetch, conn, imap):
 
 
 def test_search_date_month_is_english_whatever_the_locale(fetch, conn, imap):
+    """O mês da data do SEARCH vai em inglês, seja qual for o idioma do sistema."""
     previous = locale.setlocale(locale.LC_TIME)
     try:
         locale.setlocale(locale.LC_TIME, 'pt_BR.UTF-8')
@@ -80,11 +85,13 @@ def test_search_date_month_is_english_whatever_the_locale(fetch, conn, imap):
 
 
 def test_empty_search_fetches_nothing(fetch, conn, imap):
+    """Busca vazia não baixa nada."""
     assert fetch.fetch_new(imap, conn, OWN, TODAY) == 0
     assert [c for c in imap.commands if c[0] == 'FETCH'] == []
 
 
 def test_search_error_raises(fetch, conn, imap):
+    """Resposta diferente de OK no SEARCH levanta erro."""
     imap.add(11, make_email(), TODAY)
     imap.search_status = 'NO'
 
@@ -93,6 +100,7 @@ def test_search_error_raises(fetch, conn, imap):
 
 
 def test_fetch_error_raises(fetch, conn, imap):
+    """Resposta diferente de OK no FETCH dos cabeçalhos levanta erro."""
     imap.add(11, make_email(), TODAY)
     imap.fetch_status = 'NO'
 
@@ -104,6 +112,7 @@ def test_fetch_error_raises(fetch, conn, imap):
 
 
 def test_second_cycle_downloads_nothing_whole(fetch, conn, imap):
+    """No segundo ciclo só os cabeçalhos são baixados; nada inteiro."""
     imap.add(11, make_email(message_id='<a1@cliente.test>'), TODAY)
     fetch.fetch_new(imap, conn, OWN, TODAY)
     imap.commands.clear()
@@ -115,6 +124,7 @@ def test_second_cycle_downloads_nothing_whole(fetch, conn, imap):
 
 
 def test_email_already_in_database_is_not_downloaded_whole(fetch, conn, imap):
+    """E-mail que já está no banco não é baixado inteiro."""
     raw = make_email(message_id='<a1@cliente.test>')
     ingest(conn, raw, OWN)
     imap.add(11, raw, TODAY)
@@ -125,6 +135,7 @@ def test_email_already_in_database_is_not_downloaded_whole(fetch, conn, imap):
 
 
 def test_message_id_header_is_read_like_ingest_reads_it(fetch, conn, imap):
+    """O Message-ID do cabeçalho é lido como o recebimento lê (dobrado, em minúsculas)."""
     # Nome em minúsculas, valor na linha de baixo (cabeçalho dobrado) e comentário depois do id.
     raw = (
         b'From: ana@cliente.test\r\nTo: suporte@lume.test\r\nSubject: Oi\r\n'
@@ -140,6 +151,7 @@ def test_message_id_header_is_read_like_ingest_reads_it(fetch, conn, imap):
 
 
 def test_email_without_message_id_is_downloaded_every_cycle_but_recorded_once(fetch, conn, imap):
+    """E-mail sem Message-ID é baixado todo ciclo, mas gravado uma vez só."""
     imap.add(11, make_email(message_id=None), TODAY)
 
     assert fetch.fetch_new(imap, conn, OWN, TODAY) == 1
@@ -149,9 +161,21 @@ def test_email_without_message_id_is_downloaded_every_cycle_but_recorded_once(fe
 
 
 def test_email_from_lume_is_not_recorded(fetch, conn, imap):
+    """E-mail enviado pelo próprio Lume não é gravado."""
     imap.add(11, make_email(from_='suporte@lume.test', message_id='<l1@lume.test>'), TODAY)
 
     fetch.fetch_new(imap, conn, OWN, TODAY)
+
+    assert count(conn, 'message') == 0
+
+
+def test_own_addresses_can_be_a_generator(fetch, conn, imap):
+    """Os endereços do Lume podem vir de um gerador (lidos uma vez só)."""
+    # Um gerador acaba na primeira leitura: sem guardar a lista, o segundo e-mail do Lume seria gravado.
+    imap.add(11, make_email(from_='suporte@lume.test', message_id='<l1@lume.test>'), TODAY)
+    imap.add(12, make_email(from_='suporte@lume.test', message_id='<l2@lume.test>'), TODAY)
+
+    fetch.fetch_new(imap, conn, (address for address in OWN), TODAY)
 
     assert count(conn, 'message') == 0
 
@@ -160,6 +184,7 @@ def test_email_from_lume_is_not_recorded(fetch, conn, imap):
 
 
 def test_emails_are_recorded_in_uid_order(fetch, conn, imap):
+    """Os e-mails são gravados em ordem de uid: a resposta acha o ticket do original."""
     # A resposta (uid maior) aparece antes no SEARCH. Gravada antes do original, viraria outro ticket.
     reply = make_email(message_id='<a2@cliente.test>', in_reply_to='<a1@cliente.test>', subject='Re: Ajuda')
     imap.add(20, reply, TODAY)
@@ -176,6 +201,7 @@ def test_emails_are_recorded_in_uid_order(fetch, conn, imap):
 
 
 def test_error_in_one_email_does_not_stop_the_others(fetch, conn, imap, monkeypatch, caplog):
+    """Erro ao gravar um e-mail vai para o log e não para os outros; o próximo ciclo tenta de novo."""
     real_ingest = fetch.ingest
 
     def flaky_ingest(conn, raw, own):
@@ -203,6 +229,7 @@ def test_error_in_one_email_does_not_stop_the_others(fetch, conn, imap, monkeypa
 
 
 def test_download_error_in_one_email_does_not_stop_the_others(fetch, conn, imap, caplog):
+    """Erro ao baixar um e-mail vai para o log e não para os outros."""
     imap.add(11, make_email(message_id='<q1@cliente.test>'), TODAY)
     imap.add(12, make_email(message_id='<b1@cliente.test>'), TODAY)
     imap.broken.add(11)

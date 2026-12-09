@@ -13,6 +13,7 @@ leia o do app antes de mexer nele. Ele diz se o agente abre na pasta do app ou n
 | `bun run typecheck` | typecheck de todos os workspaces |
 | `bun run test` | testes da api (precisa do banco no ar) |
 | `uv run pytest` (de `apps/mailer/`) | testes do mailer |
+| `bun run test:index [arquivo]` | lista só as descrições dos testes (o que cada um especifica) |
 
 ## Proibido
 
@@ -26,7 +27,8 @@ leia o do app antes de mexer nele. Ele diz se o agente abre na pasta do app ou n
 ## Como trabalhar
 
 1. Leia o doc da área antes de mexer (o cabeçalho `globs` diz quais pastas cada doc cobre).
-2. Tarefa com testes prontos: eles são a especificação; implemente até passarem.
+2. Tarefa com testes prontos: eles são a especificação; implemente até passarem. Comece pelo
+   `bun run test:index <arquivo de teste>`, que lista o que eles pedem.
    Sem testes: escreva o teste primeiro, veja falhar pelo motivo certo, depois o código.
 3. Caminhos nos docs são a partir da raiz do repositório. Mapa das pastas (e onde fica o teste de
    cada arquivo): `docs/architecture.md` e o `AGENTS.md` do app.
