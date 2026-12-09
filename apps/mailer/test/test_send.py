@@ -391,3 +391,31 @@ def test_crash_after_sending_does_not_send_twice(send, conn, imap, smtp):
     assert smtp.sent == []
     assert delivery(conn, message_id) == ('sent', True)
     assert job_state(conn, job_id)['status'] == 'done'
+
+
+def test_two_processes_releasing_the_same_stuck_job_count_one_attempt(send, conn, other_conn, monkeypatch):
+    """Dois processos liberando ao mesmo tempo: o travado conta UMA tentativa (o outro pula a linha, SKIP LOCKED)."""
+    _, job_id = reply_ready(conn)
+    make_stuck(conn, job_id, minutes=16)
+    other_conn.execute("SET lock_timeout = '2s'")  # se o outro esperar a trava em vez de pular, falha em 2 s
+    real_release = send.release_stuck
+    others = []
+
+    def release_with_another_process(connection):
+        # No meio da liberação deste processo, outro processo do mailer roda a dele.
+        if connection is conn and not others:
+            original = conn.execute
+
+            def execute(query, *args, **kwargs):
+                # Logo antes de este processo atualizar o job, o outro tenta liberar o mesmo job.
+                if not others and 'UPDATE job' in str(query):
+                    others.append(real_release(other_conn))
+                return original(query, *args, **kwargs)
+
+            monkeypatch.setattr(conn, 'execute', execute)
+        return real_release(connection)
+
+    release_with_another_process(conn)
+
+    assert others == [0]
+    assert job_state(conn, job_id)['attempts'] == 1
