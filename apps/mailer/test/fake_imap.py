@@ -1,6 +1,7 @@
 # Apoio aos testes: uma caixa IMAP falsa, no lugar do imaplib.IMAP4_SSL do Gmail.
-# Responde a select() e uid() no mesmo formato do imaplib e recusa o que a leitura não pode fazer:
+# Responde a select(), list() e uid() no mesmo formato do imaplib e recusa o que a leitura não pode fazer:
 # abrir a caixa para escrita ou baixar sem PEEK (as duas coisas marcam o e-mail como lido).
+# Tem também a pasta de enviados, que o envio consulta para não mandar o mesmo e-mail duas vezes.
 import imaplib
 import re
 from datetime import date, datetime
@@ -19,6 +20,10 @@ class FakeImap:
         self.search_status = 'OK'
         self.fetch_status = 'OK'
         self.broken: set[int] = set()                      # uids cujo download inteiro responde NO
+        # Pasta de enviados. O Gmail traduz o nome para o idioma da conta: só o atributo \Sent é fixo.
+        self.sent_folder = '[Gmail]/E-mails enviados'
+        self.sent_ids: set[str] = set()                    # Message-IDs que estão em enviados
+        self.list_status = 'OK'
 
     # --- preparo dos testes ---
 
@@ -41,7 +46,23 @@ class FakeImap:
 
     # --- a parte que imita o imaplib ---
 
+    def list(self, directory: str = '""', pattern: str = '*'):
+        self.commands.append(('LIST',))
+        if self.list_status != 'OK':
+            return self.list_status, [b'[UNAVAILABLE] caixa fora do ar']
+        return 'OK', [
+            b'(\\HasNoChildren) "/" "INBOX"',
+            b'(\\HasChildren \\Noselect) "/" "[Gmail]"',
+            b'(\\All \\HasNoChildren) "/" "[Gmail]/Todos os e-mails"',
+            b'(\\Drafts \\HasNoChildren) "/" "[Gmail]/Rascunhos"',
+            f'(\\HasNoChildren \\Sent) "/" "{self.sent_folder}"'.encode(),
+        ]
+
     def select(self, mailbox: str = 'INBOX', readonly: bool = False):
+        # O imaplib manda o nome como veio: nome com espaço precisa ir entre aspas, senão o servidor recusa.
+        if ' ' in mailbox and not (mailbox.startswith('"') and mailbox.endswith('"')):
+            raise imaplib.IMAP4.error(f'SELECT recusado (BAD): nome com espaço sem aspas: {mailbox!r}')
+        mailbox = mailbox.strip('"')
         self.selected = (mailbox, readonly)
         self.commands.append(('SELECT', mailbox, readonly))
         return 'OK', [str(len(self.messages)).encode()]
@@ -59,6 +80,9 @@ class FakeImap:
 
     def _search(self, args):
         criteria = ' '.join(args).strip().strip('()').strip()
+        header = re.fullmatch(r'HEADER "?Message-ID"? "?(<[^>"]+>)"?', criteria, re.IGNORECASE)
+        if header:
+            return self._search_sent(header.group(1))
         match = re.fullmatch(r'SINCE "?(\d{1,2})-([A-Za-z]{3})-(\d{4})"?', criteria, re.IGNORECASE)
         if not match:
             raise imaplib.IMAP4.error(f'SEARCH não esperado: {criteria!r}')
@@ -71,6 +95,12 @@ class FakeImap:
             return self.search_status, [b'[UNAVAILABLE] caixa fora do ar']
         uids = [uid for uid in self.order if self.messages[uid][0] >= since]
         return 'OK', [' '.join(str(uid) for uid in uids).encode()]
+
+    def _search_sent(self, message_id: str):
+        mailbox = self.selected[0]
+        self.commands.append(('SEARCH HEADER', mailbox, message_id))
+        found = mailbox == self.sent_folder and message_id in self.sent_ids
+        return 'OK', [b'1' if found else b'']
 
     def _fetch(self, args):
         if len(args) != 2:

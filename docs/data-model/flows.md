@@ -171,6 +171,30 @@ que sai pelo SMTP; não precisa de `APPEND`.
 A ordem contrária (envia, depois grava) é pior: se a gravação falhar, o e-mail saiu e o
 Lume não sabe. A resposta do cliente chega com um `In-Reply-To` que não bate com nada.
 
+**Detalhes do envio.** Código em `apps/mailer/src/mailer/send.py`; cada regra tem teste em
+`apps/mailer/test/test_send.py`. `send_next(conn, smtp, imap, from_address)` faz **um** trabalho e
+devolve `False` se não havia nenhum; `release_stuck(conn)` devolve os travados. Login, conexão e a
+repetição ficam fora: os dois recebem as conexões prontas.
+
+1. pega o trabalho (consulta do `job`, só `send_message`), marca `running` com `locked_at` e
+   **confirma a transação antes de enviar**: o envio é rede e não segura trava no banco;
+2. monta o e-mail (`EmailMessage`, enviado com `smtp.send_message`):
+   - `From`: a caixa de suporte; `To`: todos os `recipients`; `Message-ID`: o `message_id_header`;
+   - `Subject`: `Re: ` + assunto do ticket; se já começa com `re:` (qualquer caixa), fica igual;
+     vazio vira `Re:`;
+   - `In-Reply-To`: a última mensagem **do cliente** gravada antes da resposta (`recorded_at`, `id`);
+   - `References`: as mensagens do ticket gravadas antes da resposta, em ordem; respostas da equipe
+     que não saíram (`delivery_status` diferente de `sent`) ficam de fora;
+   - corpo: o `body`, em `text/plain`;
+3. em nova tentativa, procura em enviados (acima). A pasta vem do `LIST`; o nome tem espaço e
+   vai para o `select` **entre aspas**, só para leitura; a busca é `UID SEARCH HEADER Message-ID <id>`;
+4. deu certo: `message` vira `sent` com `sent_at`, e o `job` vira `done` sem `locked_at`.
+
+**Erro** (no SMTP, no IMAP ou ao montar): registra no log (`ERROR`) e **não levanta**; o `job` ganha
+`attempts + 1`, `last_error` com o texto do erro e `run_after` pela espera das tentativas
+(`tables-support.md`). Na 5ª falha, o `job` e a `message` viram `failed`. Trabalho travado conta
+igual a uma falha: o `release_stuck` só mexe no `send_message` (o `process_inbound` é do `worker`).
+
 ### Resolver (`api`)
 
 `status` → `resolved`, `resolved_at` preenchido, `ticket_event`, e uma `message` avisando o
