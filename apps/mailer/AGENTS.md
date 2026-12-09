@@ -19,6 +19,8 @@ tabela**; se faltar algo no banco, pare e pergunte.
 ## Testes
 
 - `apps/mailer/test/test_<modulo>.py` testa `apps/mailer/src/mailer/<modulo>.py`.
+- Todo teste tem uma docstring de uma linha, em português, dizendo o que ele especifica (o nome da função
+  segue em inglês). Seções com `# --- título ---`. `bun run test:index` (da raiz) lista só essas descrições.
 - `test/conftest.py` carrega o `.env.example` (e o `.env`) da raiz, cria um banco descartável, aplica as migrações de `apps/api/drizzle/` e limpa
   as tabelas antes de cada teste. `test/helpers.py` monta e-mails de verdade (`make_email`); `test/fake_imap.py` é a caixa IMAP falsa
   (`FakeImap`): os testes nunca acessam o Gmail.

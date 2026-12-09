@@ -64,3 +64,18 @@ quando surgir uma área nova do projeto, não para uma tarefa.
 
 Linha do assunto com até 72 caracteres. Se precisar explicar o porquê, use o corpo do
 commit, depois de uma linha em branco.
+
+---
+
+## Testes
+
+Os testes são a especificação: a descrição de cada um diz, em português, o que ele exige.
+
+| App | Descrição | Item em aberto (decisão pendente) |
+|---|---|---|
+| api (Bun) | `test('o que ele exige', ...)` | `test.todo('o que falta decidir')` |
+| mailer (pytest) | docstring de uma linha; o nome da função segue em inglês | `@pytest.mark.skip(reason='o que falta decidir')` |
+
+`bun run test:index [arquivo ou pasta]` lista só as descrições, por arquivo e seção, e marca os
+itens em aberto. A lista é gerada na hora, então nunca fica desatualizada; não copie em doc se um
+teste passa ou não (isso é o comando de teste que diz).
